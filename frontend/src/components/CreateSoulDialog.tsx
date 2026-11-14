@@ -13,9 +13,9 @@ import type {
   MCPServer,
   NanobotTool,
   SkillPool,
-  ToolPolicyState,
 } from "../types";
 import { GroupListEditor } from "./GroupListEditor";
+import { ToolPolicyTile } from "./ToolPolicyTile";
 
 type CreateSoulDialogProps = {
   pending: string;
@@ -243,22 +243,14 @@ export function CreateSoulDialog({
                 <span>Nanobot tool policy</span>
                 <div className="selection-grid tool-selection-grid">
                   {toolChoices.map((tool) => (
-                    <label key={tool.name} className="check-tile tool-check-tile">
-                      <span className="tool-choice-body">
-                        <strong>{tool.name}</strong>
-                        {tool.description ? <small title={tool.description}>{tool.description}</small> : null}
-                      </span>
-                      <select
-                        value={getToolPolicyState(draft.enabled_tools, draft.disabled_tools, tool.name)}
-                        onChange={(event) => {
-                          setDraft((current) => updateDraftToolPolicy(current, tool.name, event.target.value as ToolPolicyState));
-                        }}
-                      >
-                        <option value="inherit">Inherit ({globalDisabledTools.includes(tool.name) ? "globally disabled" : "available"})</option>
-                        <option value="enabled">Enable for this soul</option>
-                        <option value="disabled">Disable for this soul</option>
-                      </select>
-                    </label>
+                    <ToolPolicyTile
+                      key={tool.name}
+                      name={tool.name}
+                      description={tool.description}
+                      state={getToolPolicyState(draft.enabled_tools, draft.disabled_tools, tool.name)}
+                      globallyDisabled={globalDisabledTools.includes(tool.name)}
+                      onChange={(state) => setDraft((current) => updateDraftToolPolicy(current, tool.name, state))}
+                    />
                   ))}
                   {!toolChoices.length ? <p className="muted">No nanobot tools reported by the backend.</p> : null}
                 </div>
