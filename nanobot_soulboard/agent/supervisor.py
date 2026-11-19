@@ -3,7 +3,7 @@
 import asyncio
 import shutil
 import tempfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from contextlib import suppress
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -21,7 +21,7 @@ from nanobot.agent.tools.self import MyTool
 from nanobot.bus.queue import MessageBus
 from nanobot.channels.manager import ChannelManager
 from nanobot.config.loader import load_config, save_config
-from nanobot.config.schema import Config, MCPServerConfig
+from nanobot.config.schema import Config, MCPServerConfig, ModelPresetConfig
 from nanobot.cron.bound_runner import run_bound_cron_job
 from nanobot.cron.types import CronJob, CronSchedule
 from nanobot.providers.base import LLMProvider
@@ -55,6 +55,14 @@ SOUL_PROMPT_FILES = ("AGENTS.md", "SOUL.md", "USER.md", "TOOLS.md", "SYSTEM.md")
 
 class ChannelConflictError(ValueError):
     """Raised when more than one soul would own the same channel."""
+
+
+class UnknownModelPresetError(ValueError):
+    """Raised when a soul references a model preset that the base nanobot config does not define."""
+
+    def __init__(self, name: str, available: Iterable[str]):
+        known = ", ".join(sorted(available)) or "(none)"
+        super().__init__(f"Unknown model preset '{name}'. Available: {known}")
 
 
 @dataclass(frozen=True)
@@ -192,14 +200,74 @@ def _apply_mcp_http_header_overrides(config: Config, overrides: SoulOverrides) -
         )
 
 
+def _validate_model_preset_override(base_config: Config, overrides: SoulOverrides) -> None:
+    """Reject a soul model preset that is not defined in the base nanobot config.
+
+    A soul's preset is a one-jump pointer to a named entry of modelPresets (see
+    SoulOverrides.model_preset); unset means the agents.defaults fields.
+    """
+    name = overrides.model_preset
+    if name is None:
+        return
+    if name not in base_config.model_presets:
+        raise UnknownModelPresetError(name, base_config.model_presets)
+
+
+def _apply_model_overrides(config: Config, overrides: SoulOverrides) -> None:
+    """Flatten the soul's effective model preset into agents.defaults, then layer field overrides.
+
+    Upstream lets an active preset shadow the agents.defaults model fields, and soul runtimes read
+    those fields directly, so the preset is resolved here and cleared to keep one source of truth.
+
+    Presets are one-jump pointers: the soul's model_preset names an entry of modelPresets, or is
+    None to use the agents.defaults fields as they are. Soulboard never points at the name 'default'
+    (the fields already live in agents.defaults, so that would be a second jump to the same place)
+    and never follows agents.defaults.model_preset, so None must not go through
+    Config.resolve_preset, which would fall back to that field. Both are intentional, not gaps.
+    """
+    defaults = config.agents.defaults
+    if defaults.model_preset is not None:
+        logger.warning(
+            "agents.defaults.modelPreset is set to '{}'. Soulboard does not recommend configuring it "
+            "and ignores it: a soul picks a preset with its own model_preset, otherwise it uses the "
+            "agents.defaults fields.",
+            defaults.model_preset,
+        )
+    if overrides.model_preset is None:
+        resolved = config.resolve_default_preset()
+    else:
+        try:
+            resolved = config.resolve_preset(overrides.model_preset)
+        except KeyError as exc:
+            # A preset removed from the base config after the soul was saved (e.g. by hand). Upstream's
+            # bare KeyError would read as "soul not found" to callers, so raise a specific error.
+            raise UnknownModelPresetError(overrides.model_preset, config.model_presets) from exc
+    defaults.model_preset = None
+    defaults.model = resolved.model
+    defaults.provider = resolved.provider
+    defaults.max_tokens = resolved.max_tokens
+    defaults.context_window_tokens = resolved.context_window_tokens
+    defaults.temperature = resolved.temperature
+    defaults.reasoning_effort = resolved.reasoning_effort
+    if overrides.model:
+        defaults.model = overrides.model
+    if overrides.provider:
+        defaults.provider = overrides.provider
+    if overrides.reasoning_effort is not None:
+        defaults.reasoning_effort = overrides.reasoning_effort
+    if overrides.temperature is not None:
+        defaults.temperature = overrides.temperature
+    if overrides.max_tokens is not None:
+        defaults.max_tokens = overrides.max_tokens
+    if overrides.context_window_tokens is not None:
+        defaults.context_window_tokens = overrides.context_window_tokens
+
+
 def build_runtime_config(base_config: Config, spec: SoulSpec) -> Config:
     """Build an in-memory nanobot config for one soul runtime."""
     config = _copy_config(base_config)
     config.agents.defaults.workspace = str(spec.workspace)
-    if spec.overrides.model:
-        config.agents.defaults.model = spec.overrides.model
-    if spec.overrides.provider:
-        config.agents.defaults.provider = spec.overrides.provider
+    _apply_model_overrides(config, spec.overrides)
     if spec.overrides.max_tool_iterations is not None:
         config.agents.defaults.max_tool_iterations = spec.overrides.max_tool_iterations
     if spec.overrides.timezone is not None:
@@ -759,6 +827,7 @@ class SoulSupervisor:
                 raise RuntimeError(f"Cannot modify running soul: {soul_id}")
             validate_soul_id(soul_id)
             _validate_mcp_http_header_overrides(self.base_config.tools.mcp_servers, overrides)
+            _validate_model_preset_override(self.base_config, overrides)
             spec = self._soul_specs.get(soul_id)
             if spec is None:
                 raise KeyError(f"Unknown soul: {soul_id}")
@@ -786,6 +855,7 @@ class SoulSupervisor:
                 self.base_config.tools.mcp_servers,
                 resolved_overrides,
             )
+            _validate_model_preset_override(self.base_config, resolved_overrides)
             self._validate_channel_assignment(
                 soul_id,
                 list(resolved_overrides.channels),
@@ -837,6 +907,7 @@ class SoulSupervisor:
         source = self.get_spec(source_soul_id)
         validate_soul_id(soul_id)
         _validate_mcp_http_header_overrides(self.base_config.tools.mcp_servers, overrides)
+        _validate_model_preset_override(self.base_config, overrides)
         self._validate_channel_assignment(soul_id, list(overrides.channels))
         unknown_prompt_files = sorted(set(prompt_files) - set(SOUL_PROMPT_FILES))
         if unknown_prompt_files:
@@ -1062,6 +1133,82 @@ class SoulSupervisor:
             raise KeyError(f"Unknown MCP server: {name}")
         del self.base_config.tools.mcp_servers[name]
         save_config(self.base_config, self.base_config_path)
+
+    def list_model_presets(self) -> dict[str, ModelPresetConfig]:
+        """Return named model presets from the base nanobot config."""
+        return dict(sorted(self.base_config.model_presets.items()))
+
+    def create_model_preset(self, name: str, definition: ModelPresetConfig) -> ModelPresetConfig:
+        """Create one named model preset in the base nanobot config."""
+        name = self._validate_model_preset_name(name)
+        if name in self.base_config.model_presets:
+            raise ValueError(f"Model preset already exists: {name}")
+        self.base_config.model_presets[name] = definition
+        save_config(self.base_config, self.base_config_path)
+        return self.base_config.model_presets[name]
+
+    def update_model_preset(self, name: str, definition: ModelPresetConfig) -> ModelPresetConfig:
+        """Replace one named model preset in the base nanobot config."""
+        if name not in self.base_config.model_presets:
+            raise KeyError(f"Unknown model preset: {name}")
+        self.base_config.model_presets[name] = definition
+        save_config(self.base_config, self.base_config_path)
+        return self.base_config.model_presets[name]
+
+    def delete_model_preset(self, name: str) -> None:
+        """Delete one model preset unless the base config or a soul still references it."""
+        if name not in self.base_config.model_presets:
+            raise KeyError(f"Unknown model preset: {name}")
+        defaults = self.base_config.agents.defaults
+        users: list[str] = []
+        if defaults.model_preset == name:
+            # Ignored by soulboard, but deleting it would make the base config fail to load.
+            users.append("base config agents.defaults.modelPreset")
+        if name in defaults.fallback_models:
+            users.append("base config fallback models")
+        users.extend(
+            f"soul {spec.soul_id}"
+            for spec in self._soul_specs.values()
+            if spec.overrides.model_preset == name
+        )
+        if users:
+            raise RuntimeError(f"Model preset '{name}' is in use by: {', '.join(users)}")
+        del self.base_config.model_presets[name]
+        save_config(self.base_config, self.base_config_path)
+
+    def get_model_defaults(self) -> ModelPresetConfig:
+        """Return the agents.defaults model fields, the base defaults souls use without a preset."""
+        return self.base_config.resolve_default_preset()
+
+    def update_model_defaults(self, definition: ModelPresetConfig) -> ModelPresetConfig:
+        """Replace the agents.defaults model fields.
+
+        Only the fields are editable. agents.defaults.model_preset is deliberately not exposed and
+        is left untouched: soulboard ignores it (see _apply_model_overrides), so the base defaults
+        are always these fields. Do not add a pointer here.
+        """
+        if not definition.model.strip():
+            raise ValueError("Model is required")
+        defaults = self.base_config.agents.defaults
+        defaults.model = definition.model.strip()
+        defaults.provider = definition.provider
+        defaults.max_tokens = definition.max_tokens
+        defaults.context_window_tokens = definition.context_window_tokens
+        defaults.temperature = definition.temperature
+        defaults.reasoning_effort = definition.reasoning_effort
+        save_config(self.base_config, self.base_config_path)
+        return self.get_model_defaults()
+
+    @staticmethod
+    def _validate_model_preset_name(name: str) -> str:
+        normalized = name.strip()
+        if not normalized:
+            raise ValueError("Model preset name is required")
+        if normalized == "default":
+            raise ValueError("Model preset name 'default' is reserved for agents.defaults")
+        if normalized in (".", ".."):
+            raise ValueError("Model preset name cannot be '.' or '..' because it appears in URLs")
+        return normalized
 
     def list_running_souls(self) -> list[str]:
         """Return IDs of currently running souls."""
@@ -1309,6 +1456,11 @@ class SoulSupervisor:
                 except ChannelConflictError:
                     # start_soul logs the complete ownership conflict. Keep the
                     # server available and leave this invalid legacy soul stopped.
+                    continue
+                except UnknownModelPresetError as exc:
+                    # The soul points at a preset that no longer exists. Keep the server
+                    # available and leave this soul stopped until its preset is fixed.
+                    logger.error("Not autostarting soul {}: {}", spec.soul_id, exc)
                     continue
         return loops
 

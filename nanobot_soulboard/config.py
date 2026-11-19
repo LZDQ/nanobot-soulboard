@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -75,6 +76,42 @@ class SoulOverrides(BaseModel):
     provider: str | None = Field(
         default=None,
         description="Optional provider override layered on top of the base nanobot config.",
+    )
+    model_preset: str | None = Field(
+        default=None,
+        description=(
+            "Optional name of a global model preset (an entry of the base config's modelPresets). When "
+            "omitted, the soul uses the agents.defaults fields. The model, provider and generation "
+            "fields below are layered on top of the selected preset or fields. "
+            "Design: a preset is a one-jump pointer to a named entry, never a pointer to another "
+            "pointer. The agents.defaults fields are the base defaults and are not a selectable preset "
+            "named 'default': the value 'default' is read as unset (with a warning) because unset "
+            "already selects them. Soulboard also ignores agents.defaults.modelPreset (with a "
+            "warning), so the base defaults are always the fields. Do not add a 'default' choice."
+        ),
+    )
+    reasoning_effort: str | None = Field(
+        default=None,
+        description=(
+            "Optional thinking effort override. Free-form like upstream (e.g. none, minimal, low, medium, "
+            "high, xhigh, adaptive); each provider interprets the value it understands."
+        ),
+    )
+    temperature: float | None = Field(
+        default=None,
+        ge=0,
+        le=2,
+        description="Optional sampling temperature override. Ignored by providers while thinking is enabled.",
+    )
+    max_tokens: int | None = Field(
+        default=None,
+        ge=1,
+        description="Optional maximum output tokens override per model call.",
+    )
+    context_window_tokens: int | None = Field(
+        default=None,
+        ge=1,
+        description="Optional context window size override, used to decide when history is consolidated.",
     )
     max_tool_iterations: int | None = Field(
         default=None,
@@ -149,6 +186,28 @@ class SoulOverrides(BaseModel):
             normalized.append(item)
             seen.add(item)
         return normalized
+
+    @field_validator("reasoning_effort")
+    @classmethod
+    def _strip_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+    @field_validator("model_preset")
+    @classmethod
+    def _normalize_model_preset(cls, value: str | None) -> str | None:
+        """Read a soul's preset pointer; 'default' becomes unset so the soul uses the fields."""
+        if value is None:
+            return None
+        name = value.strip()
+        if name == "default":
+            logger.warning(
+                "A soul sets model_preset to 'default'. Soulboard does not recommend configuring it: "
+                "unset already means the agents.defaults fields, so the value is read as unset."
+            )
+            return None
+        return name or None
 
     @field_validator("timezone")
     @classmethod

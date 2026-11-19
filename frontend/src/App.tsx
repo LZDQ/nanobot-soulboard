@@ -14,6 +14,7 @@ import { Toaster, toast } from "sonner";
 
 import { CreateSoulDialog } from "./components/CreateSoulDialog";
 import { CloneSoulPage } from "./components/CloneSoulPage";
+import { SoulModelFields } from "./components/SoulModelFields";
 import { ToolPolicyTile } from "./components/ToolPolicyTile";
 import { ForkSessionDialog } from "./components/ForkSessionDialog";
 import { GroupListEditor } from "./components/GroupListEditor";
@@ -23,6 +24,7 @@ import { ToolCallsDetails } from "./components/ToolCallsDetails";
 import { ToolResultDetails } from "./components/ToolResultDetails";
 import { CronJobRegistryDialog } from "./components/registries/CronJobRegistryDialog";
 import { McpServersDialog } from "./components/registries/McpServersDialog";
+import { ModelPresetsDialog } from "./components/registries/ModelPresetsDialog";
 import { SkillPoolsDialog } from "./components/registries/SkillPoolsDialog";
 import { api, getWsBase } from "./lib/api";
 import { chatTranscriptReducer, emptyChatTranscript } from "./lib/chatTranscript";
@@ -82,6 +84,7 @@ import {
   type DraftOverrides,
   type MCPServer,
   type MCPServerDraft,
+  type ModelPreset,
   type NanobotTool,
   type SessionDetail,
   type SessionListResponse,
@@ -146,6 +149,7 @@ export default function App() {
   const [activeSubPath, setActiveSubPath] = useState<string>(initialFocusRef.current.subPath);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [mcpServers, setMcpServers] = useState<MCPServer[]>([]);
+  const [modelPresets, setModelPresets] = useState<ModelPreset[]>([]);
   const [nanobotTools, setNanobotTools] = useState<NanobotTool[]>([]);
   const [globalDisabledTools, setGlobalDisabledTools] = useState<string[]>([]);
   const [globalDisabledToolsDraft, setGlobalDisabledToolsDraft] = useState<string[]>([]);
@@ -200,7 +204,7 @@ export default function App() {
   const [isCreatingCronJob, setIsCreatingCronJob] = useState(false);
   const [cronJobCreateDraft, setCronJobCreateDraft] = useState<CronJobCreateDraft>(EMPTY_CRON_CREATE_DRAFT);
   const [mcpMode, setMcpMode] = useState<"view" | "edit" | "create">("view");
-  const [activeRegistryDialog, setActiveRegistryDialog] = useState<"skills" | "cron" | "mcp" | "tools" | null>(null);
+  const [activeRegistryDialog, setActiveRegistryDialog] = useState<"skills" | "cron" | "mcp" | "models" | "tools" | null>(null);
   const [isEditingDisabledTools, setIsEditingDisabledTools] = useState(false);
   const [activeSoulDialog, setActiveSoulDialog] = useState<"configs" | "skills" | "cron" | "prompts" | null>(null);
   const [socketState, setSocketState] = useState<"closed" | "connecting" | "open">("closed");
@@ -635,6 +639,10 @@ export default function App() {
     }
   }
 
+  async function refreshModelPresets(): Promise<void> {
+    setModelPresets(await api<ModelPreset[]>("/api/model-presets"));
+  }
+
   useEffect(() => {
     if (initializedRef.current) {
       return;
@@ -649,6 +657,7 @@ export default function App() {
         await refreshSkillRegistry();
         await refreshCronJobRegistry();
         await refreshMcpServers();
+        await refreshModelPresets();
       } catch (cause) {
         notifyError(cause);
       }
@@ -1810,6 +1819,7 @@ export default function App() {
             enabledChannels={enabledChannels}
             allSoulGroups={allSoulGroups}
             mcpServers={mcpServers}
+            modelPresets={modelPresets}
             nanobotTools={nanobotTools}
             globalDisabledTools={globalDisabledTools}
             onCancel={() => {
@@ -2042,6 +2052,14 @@ export default function App() {
             <button
               type="button"
               className="registry-launch-card"
+              onClick={() => setActiveRegistryDialog("models")}
+            >
+              <span>Model presets</span>
+              <strong>{modelPresets.length}</strong>
+            </button>
+            <button
+              type="button"
+              className="registry-launch-card"
               onClick={() => {
                 setGlobalDisabledToolsDraft(globalDisabledTools);
                 setActiveRegistryDialog("tools");
@@ -2122,6 +2140,14 @@ export default function App() {
             onCreate={() => void createMcpServer()}
             onUpdate={() => void updateMcpServer()}
             onDelete={() => void deleteMcpServer()}
+          />
+        ) : null}
+
+        {!isSoulPage && activeRegistryDialog === "models" ? (
+          <ModelPresetsDialog
+            modelPresets={modelPresets}
+            onClose={() => setActiveRegistryDialog(null)}
+            onChanged={refreshModelPresets}
           />
         ) : null}
 
@@ -2351,22 +2377,7 @@ export default function App() {
                           rows={4}
                         />
                       </label>
-                      <label>
-                        <span>Model</span>
-                        <input
-                          value={draft.model}
-                          onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}
-                          placeholder="inherits from base config"
-                        />
-                      </label>
-                      <label>
-                        <span>Provider</span>
-                        <input
-                          value={draft.provider}
-                          onChange={(event) => setDraft((current) => ({ ...current, provider: event.target.value }))}
-                          placeholder="inherits from base config"
-                        />
-                      </label>
+                      <SoulModelFields draft={draft} setDraft={setDraft} modelPresets={modelPresets} />
                       <label>
                         <span>Max tool iterations</span>
                         <input
@@ -2497,12 +2508,32 @@ export default function App() {
                         <strong>{selectedSoul.workspace}</strong>
                       </article>
                       <article className="override-card">
+                        <span>Model preset</span>
+                        <strong>{renderOverrideValue(selectedSoul.overrides.model_preset)}</strong>
+                      </article>
+                      <article className="override-card">
                         <span>Model</span>
                         <strong>{renderOverrideValue(selectedSoul.overrides.model)}</strong>
                       </article>
                       <article className="override-card">
                         <span>Provider</span>
                         <strong>{renderOverrideValue(selectedSoul.overrides.provider)}</strong>
+                      </article>
+                      <article className="override-card">
+                        <span>Reasoning effort</span>
+                        <strong>{renderOverrideValue(selectedSoul.overrides.reasoning_effort)}</strong>
+                      </article>
+                      <article className="override-card">
+                        <span>Temperature</span>
+                        <strong>{renderOverrideValue(selectedSoul.overrides.temperature)}</strong>
+                      </article>
+                      <article className="override-card">
+                        <span>Max tokens</span>
+                        <strong>{renderOverrideValue(selectedSoul.overrides.max_tokens)}</strong>
+                      </article>
+                      <article className="override-card">
+                        <span>Context window tokens</span>
+                        <strong>{renderOverrideValue(selectedSoul.overrides.context_window_tokens)}</strong>
                       </article>
                       <article className="override-card">
                         <span>Max tool iterations</span>
@@ -3585,6 +3616,7 @@ export default function App() {
           enabledChannels={enabledChannels}
           allSoulGroups={allSoulGroups}
           mcpServers={mcpServers}
+          modelPresets={modelPresets}
           nanobotTools={nanobotTools}
           globalDisabledTools={globalDisabledTools}
           cronJobRegistry={cronJobRegistry}

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from nanobot.config.schema import MCPServerConfig
+from nanobot.config.schema import MCPServerConfig, ModelPresetConfig
 from pydantic import BaseModel, Field
 
 from nanobot_soulboard.config import CronJobRegistryEntry, SoulOverrides
@@ -510,6 +510,26 @@ class UpdateMCPServerRequest(BaseModel):
     """Request body for replacing one MCP server definition."""
 
     config: MCPServerConfig
+
+
+class ModelPresetResponse(BaseModel):
+    """Named model preset from base nanobot config."""
+
+    name: str
+    config: ModelPresetConfig
+
+
+class CreateModelPresetRequest(BaseModel):
+    """Request body for creating one model preset."""
+
+    name: str = Field(description="Unique preset name stored under modelPresets in nanobot config.")
+    config: ModelPresetConfig
+
+
+class UpdateModelPresetRequest(BaseModel):
+    """Request body for replacing one model preset."""
+
+    config: ModelPresetConfig
 
 
 class ErrorResponse(BaseModel):

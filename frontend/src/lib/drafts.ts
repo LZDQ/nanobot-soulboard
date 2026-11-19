@@ -3,6 +3,8 @@ import {
   type DraftOverrides,
   type MCPServerConfig,
   type MCPServerDraft,
+  type ModelPresetConfig,
+  type ModelPresetDraft,
   type NanobotTool,
   type SoulOverrides,
   type SoulPromptDraft,
@@ -54,6 +56,11 @@ export function getEmptyDraftOverrides(): DraftOverrides {
     description: "",
     model: "",
     provider: "",
+    model_preset: "",
+    reasoning_effort: "",
+    temperature: "",
+    max_tokens: "",
+    context_window_tokens: "",
     max_tool_iterations: "",
     timezone: "",
     include_timestamps: true,
@@ -87,6 +94,11 @@ export function overridesToDraft(overrides: SoulOverrides): DraftOverrides {
     description: overrides.description ?? "",
     model: overrides.model ?? "",
     provider: overrides.provider ?? "",
+    model_preset: overrides.model_preset ?? "",
+    reasoning_effort: overrides.reasoning_effort ?? "",
+    temperature: overrides.temperature == null ? "" : String(overrides.temperature),
+    max_tokens: overrides.max_tokens == null ? "" : String(overrides.max_tokens),
+    context_window_tokens: overrides.context_window_tokens == null ? "" : String(overrides.context_window_tokens),
     max_tool_iterations: overrides.max_tool_iterations == null ? "" : String(overrides.max_tool_iterations),
     timezone: overrides.timezone ?? "",
     include_timestamps: overrides.include_timestamps ?? true,
@@ -187,6 +199,68 @@ export function updateDraftToolPolicy(
   };
 }
 
+function parsePositiveInteger(label: string, value: string): number | null {
+  if (!value.trim()) {
+    return null;
+  }
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error(`${label} must be a positive integer`);
+  }
+  return parsed;
+}
+
+export const REASONING_EFFORT_CHOICES = ["none", "minimal", "low", "medium", "high", "xhigh", "adaptive"] as const;
+
+export function getEmptyModelPresetDraft(): ModelPresetDraft {
+  return {
+    label: "",
+    model: "",
+    provider: "auto",
+    max_tokens: "8192",
+    context_window_tokens: "65536",
+    temperature: "0.1",
+    reasoning_effort: "",
+  };
+}
+
+export function modelPresetConfigToDraft(config: ModelPresetConfig): ModelPresetDraft {
+  return {
+    label: config.label ?? "",
+    model: config.model,
+    provider: config.provider,
+    max_tokens: String(config.maxTokens),
+    context_window_tokens: String(config.contextWindowTokens),
+    temperature: String(config.temperature),
+    reasoning_effort: config.reasoningEffort ?? "",
+  };
+}
+
+export function draftToModelPresetPayload(draft: ModelPresetDraft): Record<string, unknown> {
+  const model = draft.model.trim();
+  if (!model) {
+    throw new Error("Model is required");
+  }
+  const temperature = Number(draft.temperature);
+  if (!draft.temperature.trim() || !Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+    throw new Error("Temperature must be a number between 0 and 2");
+  }
+  const maxTokens = parsePositiveInteger("Max tokens", draft.max_tokens);
+  const contextWindowTokens = parsePositiveInteger("Context window tokens", draft.context_window_tokens);
+  if (maxTokens === null || contextWindowTokens === null) {
+    throw new Error("Max tokens and context window tokens are required");
+  }
+  return {
+    label: draft.label.trim() || null,
+    model,
+    provider: draft.provider.trim() || "auto",
+    maxTokens,
+    contextWindowTokens,
+    temperature,
+    reasoningEffort: draft.reasoning_effort.trim() || null,
+  };
+}
+
 export function draftToOverrides(draft: DraftOverrides): SoulOverrides {
   const maxToolIterations = draft.max_tool_iterations.trim()
     ? Number(draft.max_tool_iterations)
@@ -194,6 +268,12 @@ export function draftToOverrides(draft: DraftOverrides): SoulOverrides {
   if (maxToolIterations !== null && (!Number.isInteger(maxToolIterations) || maxToolIterations < 1)) {
     throw new Error("Max tool iterations must be a positive integer");
   }
+  const temperature = draft.temperature.trim() ? Number(draft.temperature) : null;
+  if (temperature !== null && (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)) {
+    throw new Error("Temperature must be a number between 0 and 2");
+  }
+  const maxTokens = parsePositiveInteger("Max tokens", draft.max_tokens);
+  const contextWindowTokens = parsePositiveInteger("Context window tokens", draft.context_window_tokens);
   const mcpHttpHeaders = Object.fromEntries(
     Object.entries(normalizeSoulMcpHeaderDraft(draft.mcp_servers, draft.mcp_http_headers)).map(
       ([name, rawHeaders]) => [name, parseRecordInput(`mcp_http_headers.${name}`, rawHeaders)],
@@ -203,6 +283,11 @@ export function draftToOverrides(draft: DraftOverrides): SoulOverrides {
     description: draft.description,
     model: draft.model || null,
     provider: draft.provider || null,
+    model_preset: draft.model_preset.trim() || null,
+    reasoning_effort: draft.reasoning_effort.trim() || null,
+    temperature,
+    max_tokens: maxTokens,
+    context_window_tokens: contextWindowTokens,
     max_tool_iterations: maxToolIterations,
     timezone: draft.timezone.trim() || null,
     include_timestamps: draft.include_timestamps,

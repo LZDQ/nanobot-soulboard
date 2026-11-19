@@ -2,6 +2,11 @@ export type SoulOverrides = {
   description: string;
   model?: string | null;
   provider?: string | null;
+  model_preset?: string | null;
+  reasoning_effort?: string | null;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  context_window_tokens?: number | null;
   max_tool_iterations?: number | null;
   timezone?: string | null;
   include_timestamps: boolean;
@@ -29,6 +34,31 @@ export type MCPServerConfig = {
 export type MCPServer = {
   name: string;
   config: MCPServerConfig;
+};
+
+export type ModelPresetConfig = {
+  label: string | null;
+  model: string;
+  provider: string;
+  maxTokens: number;
+  contextWindowTokens: number;
+  temperature: number;
+  reasoningEffort: string | null;
+};
+
+export type ModelPreset = {
+  name: string;
+  config: ModelPresetConfig;
+};
+
+export type ModelPresetDraft = {
+  label: string;
+  model: string;
+  provider: string;
+  max_tokens: string;
+  context_window_tokens: string;
+  temperature: string;
+  reasoning_effort: string;
 };
 
 export type SoulSkill = {
@@ -270,6 +300,11 @@ export type DraftOverrides = {
   description: string;
   model: string;
   provider: string;
+  model_preset: string;
+  reasoning_effort: string;
+  temperature: string;
+  max_tokens: string;
+  context_window_tokens: string;
   max_tool_iterations: string;
   timezone: string;
   include_timestamps: boolean;

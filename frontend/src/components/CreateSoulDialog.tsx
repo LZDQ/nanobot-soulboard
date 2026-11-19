@@ -11,10 +11,12 @@ import type {
   CronJobRegistryEntry,
   DraftOverrides,
   MCPServer,
+  ModelPreset,
   NanobotTool,
   SkillPool,
 } from "../types";
 import { GroupListEditor } from "./GroupListEditor";
+import { SoulModelFields } from "./SoulModelFields";
 import { ToolPolicyTile } from "./ToolPolicyTile";
 
 type CreateSoulDialogProps = {
@@ -24,6 +26,7 @@ type CreateSoulDialogProps = {
   enabledChannels: string[];
   allSoulGroups: string[];
   mcpServers: MCPServer[];
+  modelPresets: ModelPreset[];
   nanobotTools: NanobotTool[];
   globalDisabledTools: string[];
   cronJobRegistry: CronJobRegistryEntry[];
@@ -47,6 +50,7 @@ export function CreateSoulDialog({
   enabledChannels,
   allSoulGroups,
   mcpServers,
+  modelPresets,
   nanobotTools,
   globalDisabledTools,
   cronJobRegistry,
@@ -122,22 +126,7 @@ export function CreateSoulDialog({
                   placeholder="reviewer"
                 />
               </label>
-              <label>
-                <span>Model</span>
-                <input
-                  value={draft.model}
-                  onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}
-                  placeholder="inherits from base config"
-                />
-              </label>
-              <label>
-                <span>Provider</span>
-                <input
-                  value={draft.provider}
-                  onChange={(event) => setDraft((current) => ({ ...current, provider: event.target.value }))}
-                  placeholder="inherits from base config"
-                />
-              </label>
+              <SoulModelFields draft={draft} setDraft={setDraft} modelPresets={modelPresets} />
               <label>
                 <span>Max tool iterations</span>
                 <input

@@ -19,6 +19,7 @@ import type {
   CronJob,
   DraftOverrides,
   MCPServer,
+  ModelPreset,
   NanobotTool,
   Soul,
   SoulPromptDraft,
@@ -27,6 +28,7 @@ import type {
   SoulPromptFilesResponse,
 } from "../types";
 import { GroupListEditor } from "./GroupListEditor";
+import { SoulModelFields } from "./SoulModelFields";
 import { ToolPolicyTile } from "./ToolPolicyTile";
 
 type CloneSoulPageProps = {
@@ -34,6 +36,7 @@ type CloneSoulPageProps = {
   enabledChannels: string[];
   allSoulGroups: string[];
   mcpServers: MCPServer[];
+  modelPresets: ModelPreset[];
   nanobotTools: NanobotTool[];
   globalDisabledTools: string[];
   onCancel: () => void;
@@ -83,6 +86,7 @@ export function CloneSoulPage({
   enabledChannels,
   allSoulGroups,
   mcpServers,
+  modelPresets,
   nanobotTools,
   globalDisabledTools,
   onCancel,
@@ -314,22 +318,7 @@ export function CloneSoulPage({
                 placeholder="reviewer-copy"
               />
             </label>
-            <label>
-              <span>Model</span>
-              <input
-                value={draft.model}
-                onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}
-                placeholder="inherits from base config"
-              />
-            </label>
-            <label>
-              <span>Provider</span>
-              <input
-                value={draft.provider}
-                onChange={(event) => setDraft((current) => ({ ...current, provider: event.target.value }))}
-                placeholder="inherits from base config"
-              />
-            </label>
+            <SoulModelFields draft={draft} setDraft={setDraft} modelPresets={modelPresets} />
             <label>
               <span>Max tool iterations</span>
               <input

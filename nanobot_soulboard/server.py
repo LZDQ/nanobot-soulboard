@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 from nanobot.config.loader import load_config
+from nanobot.config.schema import ModelPresetConfig
 from nanobot.cron.types import CronJob, CronSchedule
 from nanobot.session.manager import SessionManager
 
@@ -50,6 +51,7 @@ from nanobot_soulboard.schemas import (
     ChatResponse,
     CloneSoulRequest,
     CreateMCPServerRequest,
+    CreateModelPresetRequest,
     CreateSessionRequest,
     CreateSoulCronJobRequest,
     CreateSoulRequest,
@@ -62,6 +64,7 @@ from nanobot_soulboard.schemas import (
     ForkSessionRequest,
     HealthResponse,
     MCPServerResponse,
+    ModelPresetResponse,
     PathsResponse,
     SessionDetailResponse,
     SessionListResponse,
@@ -78,6 +81,7 @@ from nanobot_soulboard.schemas import (
     UpdateCronJobRegistryRequest,
     UpdateDisabledToolsRequest,
     UpdateMCPServerRequest,
+    UpdateModelPresetRequest,
     UpdateSkillRegistryRequest,
     UpdateSoulCronJobRequest,
     UpdateSoulPromptFilesRequest,
@@ -681,6 +685,106 @@ def create_app() -> FastAPI:
             supervisor.delete_mcp_server(name)
         except KeyError as exc:
             _raise_not_found(_error_detail(exc))
+
+    @api.get(
+        "/model-defaults",
+        response_model=ModelPresetConfig,
+        summary="Get Model Defaults",
+        description=(
+            "Return the agents.defaults model fields: the base defaults that souls use unless they pick a "
+            "named preset. agents.defaults.modelPreset is intentionally not exposed or editable; "
+            "soulboard ignores it, and a soul's unset preset already selects these fields."
+        ),
+    )
+    def get_model_defaults(request: Request) -> ModelPresetConfig:
+        supervisor = _get_supervisor(request)
+        return supervisor.get_model_defaults()
+
+    @api.put(
+        "/model-defaults",
+        response_model=ModelPresetConfig,
+        responses={400: {"model": ErrorResponse}},
+        summary="Update Model Defaults",
+        description=(
+            "Replace the agents.defaults model fields. Running souls keep the values they started with; "
+            "stopped souls pick the change up on their next start. The label field is unused."
+        ),
+    )
+    def update_model_defaults(request: Request, body: ModelPresetConfig) -> ModelPresetConfig:
+        supervisor = _get_supervisor(request)
+        try:
+            return supervisor.update_model_defaults(body)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @api.get(
+        "/model-presets",
+        response_model=list[ModelPresetResponse],
+        summary="List Model Presets",
+        description=(
+            "List named model presets from the base nanobot config.json. Souls select from these names "
+            "in their overrides; a soul without a preset uses the agents.defaults fields. The name "
+            "'default' is reserved by upstream and cannot be used for a preset."
+        ),
+    )
+    def list_model_presets(request: Request) -> list[ModelPresetResponse]:
+        supervisor = _get_supervisor(request)
+        return [
+            ModelPresetResponse(name=name, config=config)
+            for name, config in supervisor.list_model_presets().items()
+        ]
+
+    @api.post(
+        "/model-presets",
+        response_model=ModelPresetResponse,
+        responses={400: {"model": ErrorResponse}},
+        summary="Create Model Preset",
+        description="Create one named model preset in the base nanobot config.json.",
+    )
+    def create_model_preset(request: Request, body: CreateModelPresetRequest) -> ModelPresetResponse:
+        supervisor = _get_supervisor(request)
+        try:
+            config = supervisor.create_model_preset(body.name, body.config)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return ModelPresetResponse(name=body.name.strip(), config=config)
+
+    @api.patch(
+        "/model-presets/{name:path}",
+        response_model=ModelPresetResponse,
+        responses={404: {"model": ErrorResponse}},
+        summary="Update Model Preset",
+        description=(
+            "Replace one model preset in the base nanobot config.json. Running souls keep the values they "
+            "started with; stopped souls pick the change up on their next start."
+        ),
+    )
+    def update_model_preset(request: Request, name: str, body: UpdateModelPresetRequest) -> ModelPresetResponse:
+        supervisor = _get_supervisor(request)
+        try:
+            config = supervisor.update_model_preset(name, body.config)
+        except KeyError as exc:
+            _raise_not_found(_error_detail(exc))
+        return ModelPresetResponse(name=name, config=config)
+
+    @api.delete(
+        "/model-presets/{name:path}",
+        status_code=204,
+        responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+        summary="Delete Model Preset",
+        description=(
+            "Delete one model preset from the base nanobot config.json. Refused with 409 while the base "
+            "config or any soul still references it."
+        ),
+    )
+    def delete_model_preset(request: Request, name: str) -> None:
+        supervisor = _get_supervisor(request)
+        try:
+            supervisor.delete_model_preset(name)
+        except KeyError as exc:
+            _raise_not_found(_error_detail(exc))
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @api.post(
         "/souls",
