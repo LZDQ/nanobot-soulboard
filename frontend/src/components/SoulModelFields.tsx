@@ -26,7 +26,20 @@ export function SoulModelFields({ draft, setDraft, modelPresets }: SoulModelFiel
           agents.defaults fields are what "Inherit" means. The backend ignores agents.defaults.modelPreset. */}
       <label>
         <span>Model preset</span>
-        <select value={draft.model_preset} onChange={(event) => update({ model_preset: event.target.value })}>
+        <select
+          value={draft.model_preset}
+          onChange={(event) =>
+            update({
+              model_preset: event.target.value,
+              model: "",
+              provider: "",
+              reasoning_effort: "",
+              temperature: "",
+              max_tokens: "",
+              context_window_tokens: "",
+            })
+          }
+        >
           <option value="">Inherit base config</option>
           {unlistedPreset ? <option value={draft.model_preset}>{draft.model_preset} (missing)</option> : null}
           {modelPresets.map((item) => (
