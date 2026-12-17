@@ -210,7 +210,7 @@ function parsePositiveInteger(label: string, value: string): number | null {
   return parsed;
 }
 
-export const REASONING_EFFORT_CHOICES = ["none", "minimal", "low", "medium", "high", "xhigh", "adaptive"] as const;
+export const REASONING_EFFORT_CHOICES = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "adaptive"] as const;
 
 export function getEmptyModelPresetDraft(): ModelPresetDraft {
   return {
