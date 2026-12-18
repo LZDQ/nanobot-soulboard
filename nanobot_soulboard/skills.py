@@ -1,4 +1,4 @@
-"""Skill metadata helpers shared by registry and per-soul endpoints."""
+"""Skill loading and metadata helpers shared by soul runtimes, registry and per-soul endpoints."""
 
 import os
 from dataclasses import dataclass
@@ -6,8 +6,27 @@ from pathlib import Path
 
 import yaml
 from loguru import logger
+from nanobot.agent.skills import _STRIP_SKILL_FRONTMATTER, SkillsLoader
 
-from nanobot.agent.skills import _STRIP_SKILL_FRONTMATTER
+
+class SoulSkillsLoader(SkillsLoader):
+    """Skills loader for one soul that can leave out upstream's bundled skills.
+
+    Upstream always scans its bundled skills folder (``nanobot/skills``): passing
+    ``builtin_skills_dir=None`` falls back to it. Clearing ``builtin_skills`` after
+    construction makes every lookup see only the soul's ``workspace/skills``.
+    """
+
+    def __init__(
+        self,
+        workspace: Path,
+        *,
+        include_bundled_skills: bool,
+        disabled_skills: list[str] | None = None,
+    ):
+        super().__init__(workspace, disabled_skills=set(disabled_skills) if disabled_skills else None)
+        if not include_bundled_skills:
+            self.builtin_skills = None
 
 
 @dataclass(frozen=True)

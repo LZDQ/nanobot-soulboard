@@ -2413,6 +2413,14 @@ export default function App() {
                         />
                         <span>Include runtime context</span>
                       </label>
+                      <label className="checkbox">
+                        <input
+                          type="checkbox"
+                          checked={draft.include_bundled_skills}
+                          onChange={(event) => setDraft((current) => ({ ...current, include_bundled_skills: event.target.checked }))}
+                        />
+                        <span>Include bundled nanobot skills</span>
+                      </label>
                       <label>
                         <span>Channels</span>
                         <input
@@ -2550,6 +2558,10 @@ export default function App() {
                       <article className="override-card">
                         <span>Runtime context</span>
                         <strong>{(selectedSoul.overrides.include_runtime_context ?? true) ? "Included" : "Excluded"}</strong>
+                      </article>
+                      <article className="override-card">
+                        <span>Bundled skills</span>
+                        <strong>{(selectedSoul.overrides.include_bundled_skills ?? false) ? "Included" : "Excluded"}</strong>
                       </article>
                       <article className="override-card">
                         <span>Channels</span>

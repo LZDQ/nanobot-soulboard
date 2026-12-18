@@ -4,7 +4,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from nanobot.agent.context import ContextBuilder
-from nanobot.agent.skills import SkillsLoader
 from nanobot.agent.subagent import SubagentManager
 from nanobot.agent.tools.registry import ToolRegistry
 from nanobot.bus.queue import MessageBus
@@ -14,6 +13,7 @@ from nanobot.utils.prompt_templates import render_template
 
 from nanobot_soulboard.agent.search import replace_grep_tool
 from nanobot_soulboard.agent.shell import SoulExecTool
+from nanobot_soulboard.skills import SoulSkillsLoader
 
 
 class SoulSubagentManager(SubagentManager):
@@ -30,12 +30,14 @@ class SoulSubagentManager(SubagentManager):
         restrict_to_workspace: bool = False,
         disabled_skills: list[str] | None = None,
         disabled_tools: set[str] | None = None,
+        include_bundled_skills: bool = False,
         timezone: str | None = None,
         max_iterations: int | None = None,
         max_concurrent_subagents: int | None = None,
         llm_wall_timeout_for_session: Callable[[str | None], float | None] | None = None,
     ):
         self.disabled_tools = set(disabled_tools or set())
+        self.include_bundled_skills = include_bundled_skills
         self.timezone = timezone
         super().__init__(
             provider=provider,
@@ -59,9 +61,10 @@ class SoulSubagentManager(SubagentManager):
             None,
             self.timezone,
         )
-        skills_summary = SkillsLoader(
+        skills_summary = SoulSkillsLoader(
             root,
-            disabled_skills=self.disabled_skills,
+            include_bundled_skills=self.include_bundled_skills,
+            disabled_skills=sorted(self.disabled_skills),
         ).build_skills_summary()
         return render_template(
             "agent/subagent_system.md",

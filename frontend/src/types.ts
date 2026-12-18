@@ -11,6 +11,7 @@ export type SoulOverrides = {
   timezone?: string | null;
   include_timestamps: boolean;
   include_runtime_context: boolean;
+  include_bundled_skills: boolean;
   channels: string[];
   mcp_servers: string[];
   mcp_http_headers: Record<string, Record<string, string>>;
@@ -309,6 +310,7 @@ export type DraftOverrides = {
   timezone: string;
   include_timestamps: boolean;
   include_runtime_context: boolean;
+  include_bundled_skills: boolean;
   channels: string;
   mcp_servers: string[];
   mcp_http_headers: Record<string, string>;

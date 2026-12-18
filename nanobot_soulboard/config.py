@@ -136,6 +136,13 @@ class SoulOverrides(BaseModel):
         default=True,
         description="Whether the current message includes nanobot runtime context metadata.",
     )
+    include_bundled_skills: bool = Field(
+        default=False,
+        description=(
+            "Whether the soul also loads upstream nanobot's bundled skills (memory, my, cron, ...). "
+            "When false, the soul sees only the skills in its own workspace skills/ folder."
+        ),
+    )
     channels: list[str] = Field(
         default_factory=list,
         description="List of channel names enabled for this soul runtime.",

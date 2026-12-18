@@ -65,6 +65,7 @@ export function getEmptyDraftOverrides(): DraftOverrides {
     timezone: "",
     include_timestamps: true,
     include_runtime_context: true,
+    include_bundled_skills: false,
     channels: "",
     mcp_servers: [],
     mcp_http_headers: {},
@@ -103,6 +104,7 @@ export function overridesToDraft(overrides: SoulOverrides): DraftOverrides {
     timezone: overrides.timezone ?? "",
     include_timestamps: overrides.include_timestamps ?? true,
     include_runtime_context: overrides.include_runtime_context ?? true,
+    include_bundled_skills: overrides.include_bundled_skills ?? false,
     channels: overrides.channels.join(", "),
     mcp_servers: [...overrides.mcp_servers],
     mcp_http_headers: Object.fromEntries(
@@ -292,6 +294,7 @@ export function draftToOverrides(draft: DraftOverrides): SoulOverrides {
     timezone: draft.timezone.trim() || null,
     include_timestamps: draft.include_timestamps,
     include_runtime_context: draft.include_runtime_context,
+    include_bundled_skills: draft.include_bundled_skills,
     channels: splitCsv(draft.channels),
     mcp_servers: [...draft.mcp_servers],
     mcp_http_headers: mcpHttpHeaders,

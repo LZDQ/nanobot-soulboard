@@ -8,6 +8,8 @@ from typing import Any
 from nanobot.agent.context import ContextBuilder, runtime_lines
 from nanobot.session.goal_state import goal_state_runtime_lines
 
+from nanobot_soulboard.skills import SoulSkillsLoader
+
 
 class SoulboardContextBuilder(ContextBuilder):
     """Build soulboard system prompts without delegating to upstream assembly."""
@@ -22,8 +24,14 @@ class SoulboardContextBuilder(ContextBuilder):
         disabled_skills: list[str] | None = None,
         include_timestamps: bool = True,
         include_runtime_context: bool = True,
+        include_bundled_skills: bool = False,
     ):
         super().__init__(workspace, timezone=timezone, disabled_skills=disabled_skills)
+        self.skills = SoulSkillsLoader(
+            workspace,
+            include_bundled_skills=include_bundled_skills,
+            disabled_skills=disabled_skills,
+        )
         self.soul_id = soul_id
         self.include_timestamps = include_timestamps
         self.include_runtime_context = include_runtime_context

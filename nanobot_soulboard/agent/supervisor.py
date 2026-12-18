@@ -1323,6 +1323,7 @@ class SoulSupervisor:
             disabled_skills=config.agents.defaults.disabled_skills,
             include_timestamps=spec.overrides.include_timestamps,
             include_runtime_context=spec.overrides.include_runtime_context,
+            include_bundled_skills=spec.overrides.include_bundled_skills,
             disabled_tools=_effective_disabled_tools(
                 self.soulboard_config.disabled_tools,
                 spec.overrides,

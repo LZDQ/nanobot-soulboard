@@ -76,10 +76,12 @@ class SoulAgentLoop(AgentLoop):
         disabled_tools: list[str] | None = None,
         include_timestamps: bool = True,
         include_runtime_context: bool = True,
+        include_bundled_skills: bool = False,
         session_ttl_minutes: int = 0,
         **kwargs,
     ):
         self.soul_id = soul_id
+        self.include_bundled_skills = include_bundled_skills
         self.disabled_tools = set(disabled_tools or [])
         self._mcp_connect_requested = asyncio.Event()
         self._mcp_reconnect_requests: asyncio.Queue[SoulMcpReconnectRequest] = (
@@ -99,6 +101,7 @@ class SoulAgentLoop(AgentLoop):
             disabled_skills=disabled_skills,
             include_timestamps=include_timestamps,
             include_runtime_context=include_runtime_context,
+            include_bundled_skills=include_bundled_skills,
         )
         self.consolidator = SoulConsolidator(
             store=self.context.memory,
@@ -197,6 +200,7 @@ class SoulAgentLoop(AgentLoop):
                 restrict_to_workspace=self.restrict_to_workspace,
                 disabled_skills=sorted(upstream_manager.disabled_skills),
                 disabled_tools=self.disabled_tools,
+                include_bundled_skills=self.include_bundled_skills,
                 timezone=self.context.timezone,
                 max_iterations=self.max_iterations,
                 max_concurrent_subagents=upstream_manager.max_concurrent_subagents,

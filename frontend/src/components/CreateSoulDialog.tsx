@@ -162,6 +162,14 @@ export function CreateSoulDialog({
                 />
                 <span>Include runtime context</span>
               </label>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.include_bundled_skills}
+                  onChange={(event) => setDraft((current) => ({ ...current, include_bundled_skills: event.target.checked }))}
+                />
+                <span>Include bundled nanobot skills</span>
+              </label>
               <label>
                 <span>Channels</span>
                 <GroupListEditor
